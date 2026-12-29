@@ -11,3 +11,7 @@ __pycache__/
 /cps3recomp/build/
 /.claude/
 !cps3recomp/recomp-common/launcher/flags.png
+fork/ios/Local.xcconfig
+fork/ios/build/
+fork/ios/*.xcodeproj/xcuserdata/
+fork/ios/*.xcodeproj/project.xcworkspace/xcuserdata/

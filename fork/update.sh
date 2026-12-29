@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 qQueproHD.
 # Fork-only. Replays the fork's commits on top of the latest upstream main.
 #   fork/update.sh           (on main, with a clean working tree)
 # Leaves a local backup tag (fork-backup/<time>) at the old main, so `git reset --hard fork-backup/<time>` undoes it.
