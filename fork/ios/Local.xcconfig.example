@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 qQueproHD. Copy to fork/ios/Local.xcconfig (git-ignored) for local Xcode signing.
+//
+// Find your Team ID in Xcode > Settings > Accounts (or select your Personal Team in Signing & Capabilities).
+// Use a unique bundle identifier so Apple's Free Personal Team can register a provisioning profile.
+
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+PRODUCT_BUNDLE_IDENTIFIER = local.yourname.sf3pad

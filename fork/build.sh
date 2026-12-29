@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 qQueproHD.
 # Fork-only. Builds build/collection/SF3comp.app from your ROM set and copies it to /Applications, with the fork's icon: your own picture if
 # fork/icon/custom.png (or .jpg) is there (git-ignored: it stays on this machine), else fork/icon/icon.svg.
 #   fork/build.sh [ROM]      ROM: path to sfiii3nr1.zip (default: $SF3_ROM, else sfiii3nr1.zip beside the repository)
@@ -23,7 +24,17 @@ done
 swift fork/icon/make_icns.swift "$ICON" "$APP/Contents/Resources/AppIcon.icns"
 /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$PLIST"
-codesign --force --deep -s - "$APP"
+/usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'SF3comp listens on your local network for the SF3Pad iOS gamepad.'" "$PLIST"
+/usr/libexec/PlistBuddy -c "Delete :NSBonjourServices" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSBonjourServices array" "$PLIST"
+/usr/libexec/PlistBuddy -c "Add :NSBonjourServices:0 string _sf3pad._udp" "$PLIST"
+# Prefer a stable Apple Development identity if one is installed so macOS Local Network privacy persists across rebuilds.
+SIGN_ID="${SF3_CODESIGN_IDENTITY:-}"
+if [ -z "$SIGN_ID" ]; then
+    SIGN_ID=$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1 || true)
+fi
+codesign --force --deep -s "${SIGN_ID:--}" "$APP"
 touch "$APP" # (Finder re-reads the icon)
 echo "fork/build.sh: built $APP"
 

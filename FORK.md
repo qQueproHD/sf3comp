@@ -11,6 +11,7 @@ resolved against.
 | Change | Files | Why |
 |---|---|---|
 | Pause and frame step on Cmd+P / Cmd+O; the keyboard is not read as game input while Cmd is held | `cps3recomp/port/frontend_sdl.cpp` | Plain P and O are free for a button layout; Cmd+O does not also press O's button |
+| Always-on UDP + Bonjour remote gamepad receiver (`fork/remote_pad.h`) for the iOS SF3Pad companion app | `cps3recomp/port/frontend_sdl.cpp` | Use an iPhone as a low-latency 6-button arcade controller (P1 or P2, with menu toggle/navigation) |
 
 Fork-only files (never conflict): `FORK.md`, `CLAUDE.md`, `fork/`.
 
@@ -32,6 +33,25 @@ fork/build.sh /path/to/sfiii3nr1.zip    # translate, build, bundle with the fork
 
 App icon: put your own picture at `fork/icon/custom.png` (or `.jpg`) and rebuild. It is git-ignored, so it never
 reaches the public repository; without it the build uses `fork/icon/icon.svg`.
+
+## iPhone gamepad (`fork/ios/`)
+
+A native SwiftUI/UIKit iPhone controller replicating RetroArch's `flat/arcade` (`landscape-6`) layout, hitboxes,
+combo zones, and `range_mod = 1.5` touch feel. It talks directly to `sf3comp` over local UDP (`_sf3pad._udp`,
+port `38383`).
+
+First-time setup:
+1. Sign into `Xcode > Settings > Accounts` with your Apple ID (Free Personal Team works — no paid account needed).
+2. Copy `fork/ios/Local.xcconfig.example` to `fork/ios/Local.xcconfig` (git-ignored) and fill in your Team ID and a
+   unique bundle ID, or open `fork/ios/SF3Pad.xcodeproj` in Xcode and pick your Personal Team in Signing & Capabilities.
+3. Plug your iPhone in once, enable Developer Mode (`Settings > Privacy & Security > Developer Mode`), turn on
+   **Connect via network** in Xcode's Devices window, and run once (then tap **Trust** under
+   `Settings > General > VPN & Device Management`).
+
+Weekly 7-day profile refresh (over Wi-Fi, no cable needed):
+```sh
+fork/ios/install.sh "<Your iPhone Name>"
+```
 
 Needs Xcode's command-line tools and `brew install cmake ninja sdl3` (SDL 3.4.16+). Upstream's own steps are in
 `docs/BUILDING.md`.
