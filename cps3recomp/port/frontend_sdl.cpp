@@ -11,6 +11,7 @@
 #include "socd.h"
 #include "touch.h"
 #include "i18n.h"
+#include "../../fork/remote_pad.h"
 
 #include "../runtime/game.h"
 #include "../recomp-common/arcade_screen.h"
@@ -673,6 +674,7 @@ int RunWindowed(Port &port) {
     const bool multi = !MultiGame().empty();
     // (a touch screen's controls: touch.h)
     TouchControls touch;
+    forkpad::RemotePad remotePad;
     std::vector<uint32_t> touchPicture;
     // The open menu answers a finger itself, the touch controls on or off (with them off and no gamepad, it is the only
     // way back to them): a finger put down on it and lifted where it went down does what a click does on the row under
@@ -1001,6 +1003,16 @@ int RunWindowed(Port &port) {
         if (touch.TakeMenuPress()) {
             toggleMenu();
         }
+        remotePad.Poll(SDL_GetTicksNS());
+        if (remotePad.TakeMenuPress()) {
+            toggleMenu();
+            if (!port.menu.IsOpen()) {
+                heldAtClose = previousPad;
+            }
+        }
+        if (remotePad.TakeNewPress()) {
+            port.LagPressed(SDL_GetTicksNS());
+        }
         port.PumpHost(); // (a match hosted from the menu, listened for, the menu open or not)
         touch.Chat(port.net != nullptr); // (online, from the start or a match hosted from the menu)
         if (touch.TakeZoomPress()) {
@@ -1077,6 +1089,9 @@ int RunWindowed(Port &port) {
                 printf("touch %llu: %04x\n", static_cast<unsigned long long>(port.frame), touched);
             }
             pads[0] |= touched;
+            for (int slot = 0; slot < Machine::kMaxPlayers; slot++) {
+                pads[slot] |= remotePad.Read(slot);
+            }
             bool trigger = false;
             const bool stepOnTrigger = !PadInputBound(g_bindings, Table(), {-1, SDL_GAMEPAD_AXIS_LEFT_TRIGGER});
             if (padsGivenFor != Players()) {
@@ -1138,6 +1153,7 @@ int RunWindowed(Port &port) {
             menuNow |= (previousPad & kLeft) ? recomp::kMenuLeft : 0;
             menuNow |= (previousPad & kRight) ? recomp::kMenuRight : 0;
             menuNow |= touch.Menu();
+            menuNow |= remotePad.Menu();
             unsigned menuPressed = menuRepeat.Step(menuNow);
             if (both) {
                 menuPressed = 0;
