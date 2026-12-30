@@ -197,17 +197,11 @@ enum RetroArchFlatArcade {
         }
 
         return [
-            // D-pad cardinals (desc0..3)
+            // D-pad cardinals (desc0..3) — geometry anchors for rendering & unified 8-way polar D-pad hit-testing
             d(0, 0.07188, 0.77778, .radial, 0.05364, 0.08148, .left,  .dpadLeft),
             d(1, 0.19896, 0.77778, .radial, 0.05364, 0.08148, .right, .dpadRight),
             d(2, 0.13542, 0.66481, .radial, 0.04583, 0.09537, .up,    .dpadUp),
             d(3, 0.13542, 0.89074, .radial, 0.04583, 0.09537, .down,  .dpadDown),
-
-            // Invisible D-pad diagonal rects (desc4..7)
-            d(4, 0.05313, 0.63148, .rect, 0.03646, 0.06481, [.left, .up]),
-            d(5, 0.21771, 0.63148, .rect, 0.03646, 0.06481, [.right, .up]),
-            d(6, 0.05313, 0.92407, .rect, 0.03646, 0.06481, [.left, .down]),
-            d(7, 0.21771, 0.92407, .rect, 0.03646, 0.06481, [.right, .down]),
 
             // 6-button arcade cluster (desc8..13)
             d(8,  0.69792, 0.70000, .radial, 0.05000, 0.08889, .lp, .face(retroLabel: "Y", arcadeLabel: "LP")),
@@ -301,12 +295,131 @@ enum RetroArchFlatArcade {
     }
 }
 
-/// Tracks active multi-touch fingers with exact per-finger `range_mod = 1.5` hysteresis
-/// and RetroArch-style release-inside-hitbox handling for top-bar controls.
+/// 8-way D-pad direction for polar hit-testing with angular hysteresis.
+enum DpadDirection: Int, CaseIterable {
+    case right = 0      // 0°
+    case downRight = 1  // 45°
+    case down = 2       // 90°
+    case downLeft = 3   // 135°
+    case left = 4       // 180°
+    case upLeft = 5     // -135° (225°)
+    case up = 6         // -90° (270°)
+    case upRight = 7    // -45° (315°)
+
+    var centerDegrees: CGFloat {
+        CGFloat(rawValue) * 45.0
+    }
+
+    var isCardinal: Bool {
+        rawValue % 2 == 0
+    }
+
+    var buttons: ArcadeButton {
+        switch self {
+        case .right:     return .right
+        case .downRight: return [.right, .down]
+        case .down:      return .down
+        case .downLeft:  return [.left, .down]
+        case .left:      return .left
+        case .upLeft:    return [.left, .up]
+        case .up:        return .up
+        case .upRight:   return [.right, .up]
+        }
+    }
+}
+
+/// Unified polar 8-way D-pad zone derived from the resolved cardinal cross anchors.
+/// Eliminates corner dead zones inside the drawn arms, opposite-direction bleed across the center,
+/// and boundary jitter when holding a cardinal (e.g. Back to block) or diagonal (Down-Back).
+struct DpadGeometry {
+    let center: CGPoint
+    let radiusX: CGFloat
+    let radiusY: CGFloat
+
+    static let activateRadius: CGFloat = 1.40
+    static let holdRadius: CGFloat = 2.50
+    static let engageDeadzone: CGFloat = 0.18
+    static let releaseDeadzone: CGFloat = 0.12
+    static let cardinalHalfDeg: CGFloat = 24.0
+    static let diagonalHalfDeg: CGFloat = 21.0
+    static let angularHysteresisDeg: CGFloat = 5.0
+
+    init?(resolved: [ResolvedDescriptor]) {
+        guard
+            let left = resolved.first(where: { if case .dpadLeft = $0.descriptor.visual { return true }; return false }),
+            let right = resolved.first(where: { if case .dpadRight = $0.descriptor.visual { return true }; return false }),
+            let up = resolved.first(where: { if case .dpadUp = $0.descriptor.visual { return true }; return false }),
+            let down = resolved.first(where: { if case .dpadDown = $0.descriptor.visual { return true }; return false })
+        else { return nil }
+
+        let cx = (left.center.x + right.center.x) * 0.5
+        let cy = (up.center.y + down.center.y) * 0.5
+        let rx = (right.center.x + right.radiusX) - cx
+        let ry = (down.center.y + down.radiusY) - cy
+        guard rx > 1, ry > 1 else { return nil }
+        self.center = CGPoint(x: cx, y: cy)
+        self.radiusX = rx
+        self.radiusY = ry
+    }
+
+    func normalizedOffset(for point: CGPoint) -> (nx: CGFloat, ny: CGFloat, dist: CGFloat) {
+        let nx = (point.x - center.x) / radiusX
+        let ny = (point.y - center.y) / radiusY
+        return (nx, ny, hypot(nx, ny))
+    }
+
+    func containsForActivation(_ point: CGPoint) -> Bool {
+        normalizedOffset(for: point).dist <= Self.activateRadius
+    }
+
+    func containsWhileHeld(_ point: CGPoint) -> Bool {
+        normalizedOffset(for: point).dist <= Self.holdRadius
+    }
+
+    func direction(for point: CGPoint, previous: DpadDirection?) -> DpadDirection? {
+        let (nx, ny, dist) = normalizedOffset(for: point)
+        let minDist = (previous != nil) ? Self.releaseDeadzone : Self.engageDeadzone
+        guard dist >= minDist else { return nil }
+
+        var deg = atan2(ny, nx) * (180.0 / .pi)
+        if deg < 0 { deg += 360.0 }
+
+        if let prev = previous {
+            let halfWidth = prev.isCardinal ? Self.cardinalHalfDeg : Self.diagonalHalfDeg
+            let diff = Self.shortestAngleDiff(deg, prev.centerDegrees)
+            if abs(diff) <= halfWidth + Self.angularHysteresisDeg {
+                return prev
+            }
+        }
+
+        // Map angle into nominal 8-way sectors (48° cardinals, 42° diagonals).
+        for dir in DpadDirection.allCases {
+            let halfWidth = dir.isCardinal ? Self.cardinalHalfDeg : Self.diagonalHalfDeg
+            if abs(Self.shortestAngleDiff(deg, dir.centerDegrees)) <= halfWidth {
+                return dir
+            }
+        }
+        return .right
+    }
+
+    private static func shortestAngleDiff(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+        var d = (a - b).truncatingRemainder(dividingBy: 360.0)
+        if d > 180.0 { d -= 360.0 }
+        if d < -180.0 { d += 360.0 }
+        return d
+    }
+}
+
+/// Tracks active multi-touch fingers with unified polar 8-way D-pad hit-testing (angular hysteresis,
+/// zero corner dead zones, and guaranteed SOCD-safe output), per-finger `range_mod = 1.5` hysteresis
+/// for face/combo buttons, and RetroArch-style release-inside-hitbox handling for top-bar controls.
 final class OverlayTouchEngine {
     private var resolved: [ResolvedDescriptor] = []
+    private(set) var dpadGeometry: DpadGeometry?
     private var activeTouchLocations: [ObjectIdentifier: CGPoint] = [:]
     private var fingerHitIds: [ObjectIdentifier: Set<Int>] = [:]
+    private var dpadClaimedTouches = Set<ObjectIdentifier>()
+    private var dpadTouchDirection: [ObjectIdentifier: DpadDirection] = [:]
     private var pendingTopAction: [ObjectIdentifier: TopBarAction] = [:]
 
     private(set) var currentButtons: ArcadeButton = []
@@ -317,6 +430,7 @@ final class OverlayTouchEngine {
 
     func updateLayout(rect: CGRect, userScale: CGFloat) {
         resolved = RetroArchFlatArcade.resolve(in: rect, userScale: userScale)
+        dpadGeometry = DpadGeometry(resolved: resolved)
         recomputeState()
     }
 
@@ -326,6 +440,8 @@ final class OverlayTouchEngine {
         for id in cancelled {
             activeTouchLocations.removeValue(forKey: id)
             fingerHitIds.removeValue(forKey: id)
+            dpadClaimedTouches.remove(id)
+            dpadTouchDirection.removeValue(forKey: id)
             pendingTopAction.removeValue(forKey: id)
         }
 
@@ -338,6 +454,8 @@ final class OverlayTouchEngine {
             }
             activeTouchLocations.removeValue(forKey: id)
             fingerHitIds.removeValue(forKey: id)
+            dpadClaimedTouches.remove(id)
+            dpadTouchDirection.removeValue(forKey: id)
         }
 
         // Update active fingers
@@ -363,6 +481,8 @@ final class OverlayTouchEngine {
         for id in Array(activeTouchLocations.keys) where !seen.contains(id) {
             activeTouchLocations.removeValue(forKey: id)
             fingerHitIds.removeValue(forKey: id)
+            dpadClaimedTouches.remove(id)
+            dpadTouchDirection.removeValue(forKey: id)
             pendingTopAction.removeValue(forKey: id)
         }
 
@@ -373,10 +493,21 @@ final class OverlayTouchEngine {
     func resetAll() {
         activeTouchLocations.removeAll()
         fingerHitIds.removeAll()
+        dpadClaimedTouches.removeAll()
+        dpadTouchDirection.removeAll()
         pendingTopAction.removeAll()
         currentButtons = []
         activeTopActions.removeAll()
         activeHitDescriptorIds.removeAll()
+    }
+
+    private static func isDpadDescriptor(_ desc: OverlayDescriptor) -> Bool {
+        switch desc.visual {
+        case .dpadLeft, .dpadRight, .dpadUp, .dpadDown:
+            return true
+        default:
+            return false
+        }
     }
 
     private func topActionAt(_ point: CGPoint) -> TopBarAction {
@@ -394,11 +525,32 @@ final class OverlayTouchEngine {
         var topPressed = Set<TopBarAction>()
 
         for (id, point) in activeTouchLocations {
+            // 1. Touch claimed by the unified 8-way D-pad
+            if dpadClaimedTouches.contains(id), let dpad = dpadGeometry {
+                if dpad.containsWhileHeld(point) {
+                    let nextDir = dpad.direction(for: point, previous: dpadTouchDirection[id])
+                    if let dir = nextDir {
+                        dpadTouchDirection[id] = dir
+                        combinedButtons.formUnion(dir.buttons)
+                    } else {
+                        dpadTouchDirection.removeValue(forKey: id)
+                    }
+                    fingerHitIds[id] = []
+                    continue
+                } else {
+                    dpadClaimedTouches.remove(id)
+                    dpadTouchDirection.removeValue(forKey: id)
+                }
+            }
+
             let previousHits = fingerHitIds[id] ?? []
             var nextHits = Set<Int>()
 
             for item in resolved {
                 let desc = item.descriptor
+                if Self.isDpadDescriptor(desc) {
+                    continue
+                }
                 if desc.topAction != .none {
                     if pendingTopAction[id] == desc.topAction && item.contains(point, expanded: false) {
                         topPressed.insert(desc.topAction)
@@ -415,7 +567,24 @@ final class OverlayTouchEngine {
                 }
             }
 
+            // If an unclaimed touch is inside the D-pad (and isn't hitting any other button), claim it.
+            if nextHits.isEmpty, pendingTopAction[id] == nil, let dpad = dpadGeometry, dpad.containsForActivation(point) {
+                dpadClaimedTouches.insert(id)
+                if let dir = dpad.direction(for: point, previous: nil) {
+                    dpadTouchDirection[id] = dir
+                    combinedButtons.formUnion(dir.buttons)
+                }
+            }
+
             fingerHitIds[id] = nextHits
+        }
+
+        // Neutral SOCD cleanup across all touches: never emit simultaneous opposite directions.
+        if combinedButtons.contains([.left, .right]) {
+            combinedButtons.subtract([.left, .right])
+        }
+        if combinedButtons.contains([.up, .down]) {
+            combinedButtons.subtract([.up, .down])
         }
 
         currentButtons = combinedButtons

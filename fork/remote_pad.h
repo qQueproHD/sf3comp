@@ -359,6 +359,19 @@ private:
 
         const uint16_t rising = static_cast<uint16_t>(pkt.buttons & ~s.lastButtons);
         s.latched |= rising;
+        // Never let a latched direction from earlier in the same frame conflict with the latest held opposite direction.
+        if (pkt.buttons & cps3recomp::kLeft) {
+            s.latched &= static_cast<uint16_t>(~cps3recomp::kRight);
+        }
+        if (pkt.buttons & cps3recomp::kRight) {
+            s.latched &= static_cast<uint16_t>(~cps3recomp::kLeft);
+        }
+        if (pkt.buttons & cps3recomp::kUp) {
+            s.latched &= static_cast<uint16_t>(~cps3recomp::kDown);
+        }
+        if (pkt.buttons & cps3recomp::kDown) {
+            s.latched &= static_cast<uint16_t>(~cps3recomp::kUp);
+        }
         s.held = pkt.buttons;
         s.lastButtons = pkt.buttons;
     }

@@ -112,10 +112,13 @@ final class GamepadCanvasView: UIView {
 
     private func processTouches(ended: [(ObjectIdentifier, CGPoint)], cancelled: [ObjectIdentifier]) {
         let previousButtons = engine.currentButtons
+        let previousTop = engine.activeTopActions
         var active: [(ObjectIdentifier, CGPoint)] = []
         active.reserveCapacity(trackedTouches.count)
         for (id, t) in trackedTouches {
-            if t.phase != .ended && t.phase != .cancelled {
+            if t.phase == .ended || t.phase == .cancelled {
+                trackedTouches.removeValue(forKey: id)
+            } else {
                 active.append((id, t.location(in: self)))
             }
         }
@@ -128,7 +131,9 @@ final class GamepadCanvasView: UIView {
         for action in actions {
             onTopAction?(action)
         }
-        setNeedsDisplay()
+        if nextButtons != previousButtons || engine.activeTopActions != previousTop || preferences.showHitboxes {
+            setNeedsDisplay()
+        }
     }
 
     // MARK: - Vector Rendering (Exact RetroArch flat/arcade aesthetic)
@@ -464,9 +469,44 @@ final class GamepadCanvasView: UIView {
 
     private func drawDebugHitboxes(ctx: CGContext, resolved: [ResolvedDescriptor]) {
         ctx.saveGState()
+
+        // Draw unified polar 8-way D-pad activation zone, deadzone, and sector dividers
+        if let dpad = engine.dpadGeometry {
+            let actRx = dpad.radiusX * DpadGeometry.activateRadius
+            let actRy = dpad.radiusY * DpadGeometry.activateRadius
+            let actRect = CGRect(x: dpad.center.x - actRx, y: dpad.center.y - actRy, width: actRx * 2, height: actRy * 2)
+            ctx.setStrokeColor(UIColor.systemCyan.withAlphaComponent(0.35).cgColor)
+            ctx.setLineWidth(1.2)
+            ctx.setLineDash(phase: 0, lengths: [4, 3])
+            ctx.strokeEllipse(in: actRect)
+
+            let dzRx = dpad.radiusX * DpadGeometry.engageDeadzone
+            let dzRy = dpad.radiusY * DpadGeometry.engageDeadzone
+            let dzRect = CGRect(x: dpad.center.x - dzRx, y: dpad.center.y - dzRy, width: dzRx * 2, height: dzRy * 2)
+            ctx.strokeEllipse(in: dzRect)
+
+            let sectorAngles: [CGFloat] = [24, 66, 114, 156, 204, 246, 294, 336]
+            ctx.setStrokeColor(UIColor.systemCyan.withAlphaComponent(0.25).cgColor)
+            ctx.setLineDash(phase: 0, lengths: [])
+            for deg in sectorAngles {
+                let rad = deg * (.pi / 180.0)
+                let start = CGPoint(x: dpad.center.x + cos(rad) * dzRx, y: dpad.center.y + sin(rad) * dzRy)
+                let end = CGPoint(x: dpad.center.x + cos(rad) * actRx, y: dpad.center.y + sin(rad) * actRy)
+                ctx.move(to: start)
+                ctx.addLine(to: end)
+            }
+            ctx.strokePath()
+        }
+
         let hitIds = engine.activeHitDescriptorIds
         for item in resolved {
             let desc = item.descriptor
+            switch desc.visual {
+            case .dpadLeft, .dpadRight, .dpadUp, .dpadDown:
+                continue
+            default:
+                break
+            }
             let isHit = hitIds.contains(desc.id)
             let isInvisible: Bool
             if case .none = desc.visual { isInvisible = true } else { isInvisible = false }
