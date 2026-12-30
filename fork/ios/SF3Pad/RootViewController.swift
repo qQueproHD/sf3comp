@@ -101,21 +101,37 @@ final class RootViewController: UIViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] status in
                 guard let self else { return }
-                self.canvasView.connectionStatus = status
+                let oldStatus = self.canvasView.connectionStatus
+                let dotChanged: Bool
+                switch (oldStatus, status) {
+                case (.connected, .connected), (.connecting, .connecting), (.searching, .searching):
+                    dotChanged = false
+                default:
+                    dotChanged = true
+                }
+                if dotChanged {
+                    self.canvasView.connectionStatus = status
+                }
                 switch status {
                 case .connected:
-                    UIView.animate(withDuration: 0.2) {
-                        self.statusPill.alpha = 0
+                    if self.statusPill.alpha != 0 {
+                        UIView.animate(withDuration: 0.2) {
+                            self.statusPill.alpha = 0
+                        }
                     }
                 case .searching:
                     self.statusPill.text = "  Waiting for Mac…  "
-                    UIView.animate(withDuration: 0.2) {
-                        self.statusPill.alpha = 1
+                    if self.statusPill.alpha != 1 {
+                        UIView.animate(withDuration: 0.2) {
+                            self.statusPill.alpha = 1
+                        }
                     }
                 case let .connecting(host):
                     self.statusPill.text = "  Connecting to \(host)…  "
-                    UIView.animate(withDuration: 0.2) {
-                        self.statusPill.alpha = 1
+                    if self.statusPill.alpha != 1 {
+                        UIView.animate(withDuration: 0.2) {
+                            self.statusPill.alpha = 1
+                        }
                     }
                 }
             }

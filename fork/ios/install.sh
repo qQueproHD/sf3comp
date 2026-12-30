@@ -24,6 +24,27 @@ if [ ! -f "$DIR/Local.xcconfig" ]; then
     echo "(or set your Personal Team once inside Xcode)." >&2
 fi
 
+ICON_OUT="$DIR/SF3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+if [ ! -f "$ICON_OUT" ]; then
+    echo "Note: $ICON_OUT missing (git-ignored); rendering fallback from fork/icon/icon.svg..." >&2
+    swift - "$DIR/../icon/icon.svg" "$ICON_OUT" <<'SWIFT'
+import AppKit
+let args = CommandLine.arguments
+guard let img = NSImage(contentsOfFile: args[1]) else { exit(1) }
+let px = 1024
+let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8,
+                           samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                           bytesPerRow: 0, bitsPerPixel: 0)!
+NSGraphicsContext.saveGraphicsState()
+NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+NSColor.black.setFill()
+NSRect(x: 0, y: 0, width: px, height: px).fill()
+img.draw(in: NSRect(x: 0, y: 0, width: px, height: px))
+NSGraphicsContext.restoreGraphicsState()
+try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+SWIFT
+fi
+
 DERIVED="$DIR/build/DerivedData"
 echo "Building SF3Pad for $DEVICE..."
 xcodebuild \
