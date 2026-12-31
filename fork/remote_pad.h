@@ -110,9 +110,14 @@ inline bool DecodePacket(const uint8_t *buf, size_t len, Packet &out) {
 
 class RemotePad {
 public:
+    // Allows unit tests to exercise packet/latch logic without opening sockets or Bonjour.
+    struct NoStart {};
+
     RemotePad() {
         Start();
     }
+
+    explicit RemotePad(NoStart) {}
 
     ~RemotePad() {
         Stop();

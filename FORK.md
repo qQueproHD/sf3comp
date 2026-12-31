@@ -13,7 +13,7 @@ resolved against.
 | Pause and frame step on Cmd+P / Cmd+O; the keyboard is not read as game input while Cmd is held | `cps3recomp/port/frontend_sdl.cpp` | Plain P and O are free for a button layout; Cmd+O does not also press O's button |
 | Always-on UDP + Bonjour remote gamepad receiver (`fork/remote_pad.h`) for the iOS SF3Pad companion app | `cps3recomp/port/frontend_sdl.cpp` | Use an iPhone as a low-latency 6-button arcade controller (P1 or P2, with menu toggle/navigation) |
 
-Fork-only files (never conflict): `FORK.md`, `CLAUDE.md`, `fork/`.
+Fork-only files (never conflict): `AGENTS.md`, `CLAUDE.md`, `FORK.md`, `.githooks/`, `fork/`.
 
 ## Rules
 
@@ -50,7 +50,8 @@ First-time setup:
 
 Weekly 7-day profile refresh (over Wi-Fi, no cable needed):
 ```sh
-fork/ios/install.sh "<Your iPhone Name>"
+fork/ios/install.sh                     # uses SF3PAD_DEVICE from fork/ios/Local.xcconfig
+fork/ios/install.sh "<Your iPhone Name>" # or pass a device name/UDID explicitly
 ```
 
 Needs Xcode's command-line tools and `brew install cmake ninja sdl3` (SDL 3.4.16+). Upstream's own steps are in
@@ -70,9 +71,11 @@ git push --force-with-lease origin main
 
 ## Checks
 
-Upstream's CI runs on this fork's pull requests and on pushes to `main` (free: the fork is public). It builds without
-game code, so it cannot test gameplay. Before pushing, run `tools/audit.sh` and
-`bash cps3recomp/tools/sync-common.sh --check` locally, and play-test the build.
+GitHub Actions CI is disabled on this fork, so checks run locally. Run `fork/check.sh` before pushing (it runs the
+C++ `fork/remote_pad.h` tests, Swift `OverlayModel.swift` tests, fork doc checks, `tools/audit.sh`, and
+`bash cps3recomp/tools/sync-common.sh --check`), and play-test the build after game or control changes. Set
+`git config core.hooksPath .githooks` once per clone to run `fork/check.sh` on pre-commit. In a new git worktree,
+run `fork/worktree-link.sh` first so local git-ignored icons and `fork/ios/Local.xcconfig` are linked.
 
 ## Remotes
 

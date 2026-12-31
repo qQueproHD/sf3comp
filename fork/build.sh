@@ -5,10 +5,41 @@
 # fork/icon/custom.png (or .jpg) is there (git-ignored: it stays on this machine), else fork/icon/icon.svg.
 #   fork/build.sh [ROM]      ROM: path to sfiii3nr1.zip (default: $SF3_ROM, else sfiii3nr1.zip beside the repository)
 set -eu
-ROM=${1:-${SF3_ROM:-$(cd "$(dirname "$0")/../.." && pwd)/sfiii3nr1.zip}}
+REPO=$(cd "$(dirname "$0")/.." && pwd -P)
+MAIN_REPO=$REPO
+if COMMON=$(git -C "$REPO" rev-parse --git-common-dir 2>/dev/null); then
+    COMMON=$(cd "$REPO" && cd "$COMMON" && pwd -P)
+    [ "$(basename "$COMMON")" = ".git" ] && MAIN_REPO=$(dirname "$COMMON")
+fi
+if [ -n "${1:-}" ]; then
+    ROM=$1
+elif [ -n "${SF3_ROM:-}" ]; then
+    ROM=$SF3_ROM
+elif [ -f "$(dirname "$REPO")/sfiii3nr1.zip" ]; then
+    ROM=$(dirname "$REPO")/sfiii3nr1.zip
+else
+    ROM=$(dirname "$MAIN_REPO")/sfiii3nr1.zip
+fi
 [ -f "$ROM" ] || { echo "fork/build.sh: ROM set not found: $ROM (pass its path, or set SF3_ROM)" >&2; exit 1; }
 ROM=$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")
-cd "$(dirname "$0")/.."
+cd "$REPO"
+
+# In a worktree, fail fast before translating if a custom icon exists in main but isn't linked here.
+if [ "$MAIN_REPO" != "$REPO" ]; then
+    has_custom=0
+    for custom in fork/icon/custom.png fork/icon/custom.jpg fork/icon/custom.jpeg; do
+        [ -f "$custom" ] && has_custom=1 && break
+    done
+    if [ "$has_custom" = 0 ]; then
+        for custom in fork/icon/custom.png fork/icon/custom.jpg fork/icon/custom.jpeg; do
+            if [ -f "$MAIN_REPO/$custom" ]; then
+                echo "fork/build.sh: $custom exists in main checkout but is missing in this worktree." >&2
+                echo "Run fork/worktree-link.sh first." >&2
+                exit 1
+            fi
+        done
+    fi
+fi
 
 bash cps3recomp/tools/translate.sh "$ROM" 0
 sh cps3recomp/tools/collection.sh
@@ -22,6 +53,7 @@ for custom in fork/icon/custom.png fork/icon/custom.jpg fork/icon/custom.jpeg; d
     [ -f "$custom" ] && ICON=$custom && break
 done
 swift fork/icon/make_icns.swift "$ICON" "$APP/Contents/Resources/AppIcon.icns"
+[ -s "$APP/Contents/Resources/AppIcon.icns" ] || { echo "fork/build.sh: AppIcon.icns missing or empty" >&2; exit 1; }
 /usr/libexec/PlistBuddy -c "Delete :CFBundleIconFile" "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" "$PLIST"
 /usr/libexec/PlistBuddy -c "Delete :NSLocalNetworkUsageDescription" "$PLIST" 2>/dev/null || true
@@ -42,5 +74,11 @@ echo "fork/build.sh: built $APP"
 if [ -z "${NO_INSTALL:-}" ]; then
     rm -rf /Applications/SF3comp.app
     ditto "$APP" /Applications/SF3comp.app
+    [ -s /Applications/SF3comp.app/Contents/Resources/AppIcon.icns ] || {
+        echo "fork/build.sh: installed app is missing AppIcon.icns" >&2
+        exit 1
+    }
+    LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    [ -x "$LSREG" ] && "$LSREG" -f /Applications/SF3comp.app >/dev/null 2>&1 || true
     echo "fork/build.sh: installed /Applications/SF3comp.app (NO_INSTALL=1 skips this)"
 fi

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 qQueproHD. Pre-commit hook: runs fork/check.sh.
+set -eu
+ROOT=$(git rev-parse --show-toplevel)
+exec sh "$ROOT/fork/check.sh"

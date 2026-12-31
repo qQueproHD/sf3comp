@@ -3,15 +3,37 @@
 # Copyright (C) 2026 qQueproHD. Builds and installs SF3Pad onto your iPhone over Wi-Fi or USB.
 #
 # Usage:
+#   fork/ios/install.sh                          # uses SF3PAD_DEVICE from env or fork/ios/Local.xcconfig
 #   fork/ios/install.sh "<Your iPhone Name or UDID>"
-#   SF3PAD_DEVICE="My iPhone" fork/ios/install.sh
 set -eu
 
-DIR=$(cd "$(dirname "$0")" && pwd)
+DIR=$(cd "$(dirname "$0")" && pwd -P)
+REPO=$(cd "$DIR/../.." && pwd -P)
+MAIN_REPO=$REPO
+if COMMON=$(git -C "$REPO" rev-parse --git-common-dir 2>/dev/null); then
+    COMMON=$(cd "$REPO" && cd "$COMMON" && pwd -P)
+    [ "$(basename "$COMMON")" = ".git" ] && MAIN_REPO=$(dirname "$COMMON")
+fi
+
+# In a worktree, fail before falling back if local signing or custom icon exists in the main checkout.
+if [ "$MAIN_REPO" != "$REPO" ]; then
+    for rel in fork/ios/Local.xcconfig fork/ios/SF3Pad/Assets.xcassets/AppIcon.appiconset/AppIcon.png; do
+        if [ ! -e "$REPO/$rel" ] && [ -e "$MAIN_REPO/$rel" ]; then
+            echo "fork/ios/install.sh: $rel exists in main checkout but is missing in this worktree." >&2
+            echo "Run fork/worktree-link.sh first." >&2
+            exit 1
+        fi
+    done
+fi
+
 DEVICE=${1:-${SF3PAD_DEVICE:-}}
+if [ -z "$DEVICE" ] && [ -f "$DIR/Local.xcconfig" ]; then
+    DEVICE=$(sed -n 's/^[[:space:]]*SF3PAD_DEVICE[[:space:]]*=[[:space:]]*//p' "$DIR/Local.xcconfig" | head -n 1 | sed 's|[[:space:]]*//.*$||; s/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+fi
 
 if [ -z "$DEVICE" ]; then
     echo "Usage: $0 \"<iPhone Name or UDID>\"" >&2
+    echo "Or set SF3PAD_DEVICE in fork/ios/Local.xcconfig." >&2
     echo "" >&2
     echo "Available physical iOS devices:" >&2
     xcrun devicectl list devices 2>/dev/null || true
