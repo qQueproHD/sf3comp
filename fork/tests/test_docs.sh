@@ -15,8 +15,7 @@ root = sys.argv[1]
 errors = []
 
 caps = [
-    ("AGENTS.md", 2000),
-    ("fork/owner.md", 8000),
+    ("AGENTS.md", 1200),
 ]
 for rel, limit in caps:
     p = os.path.join(root, rel)
@@ -40,7 +39,7 @@ if not os.path.isfile(fork_md):
     errors.append("missing FORK.md")
 
 # Check backtick-quoted repo paths in fork docs (skipping commands, flags, URLs, and git-ignored local files).
-checked_docs = ["AGENTS.md", "FORK.md", "fork/owner.md"]
+checked_docs = ["AGENTS.md", "FORK.md"]
 tick_re = re.compile(r"`([^`\n]+)`")
 path_re = re.compile(r"^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+/?$|^(?:AGENTS|CLAUDE|FORK)\.md$")
 
