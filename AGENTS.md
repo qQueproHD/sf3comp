@@ -6,4 +6,3 @@ Personal fork of `tmcleroy/sf3comp` (`fork/remote_pad.h` + `fork/ios/SF3Pad/`). 
 - **Checks & CI:** Run `fork/check.sh` before committing (`.githooks/pre-commit` runs it). **GitHub Actions CI is disabled on this fork** — never wait on remote CI or call `watch_pull_request` expecting CI.
 - **Worktrees:** Run `fork/worktree-link.sh` first in any new git worktree.
 - **Devices & UI quirks:** Prefer snappy native UIKit controls over custom SwiftUI ones in `SF3Pad`. Use the already-installed **iPhone 17** Simulator. On macOS 27, `killall "Siri AI"` refreshes the launcher icon cache after icon rebuilds.
-- Comments explain *why* in one line, never history or narration.
